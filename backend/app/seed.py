@@ -20,8 +20,8 @@ def q(kind, title, *options, required=True, description=""):
     )
 
 
-def seed(db):
-    if db.scalar(select(Form.id).limit(1)):
+def seed(db, demo=False):
+    if not demo and db.scalar(select(Form.id).limit(1)):
         return
     sets = [
         (
@@ -46,7 +46,7 @@ def seed(db):
                 q("long", "What could we do better?", required=False),
                 q("email", "Where can we follow up?", required=False),
             ],
-            128,
+            12 if demo else 128,
         ),
         (
             "Employee Satisfaction Survey",
@@ -73,7 +73,7 @@ def seed(db):
                 ),
                 q("long", "What else should we know?", required=False),
             ],
-            64,
+            6 if demo else 64,
         ),
         (
             "Event Registration",

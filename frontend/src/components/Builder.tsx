@@ -19,6 +19,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import {
   ArrowLeft,
+  Flag,
+  Play,
   Plus,
   GripVertical,
   Copy,
@@ -50,6 +52,8 @@ import {
   Continue,
   hasOptions,
 } from "./questions";
+import ScreenEditor from "./ScreenEditor";
+import ChoiceEditor from "./ChoiceEditor";
 import Respondent from "./Respondent";
 
 function Item({
@@ -212,13 +216,14 @@ function Editor({ initial }: { initial: FormDoc }) {
   const { doc, edit, status, error, flush, publish } = useDraft(initial),
     { questions, settings } = doc,
     router = useRouter();
-  const [active, pick] = useState(questions[0]?.id),
+  const [active, pick] = useState<string | undefined>(questions[0]?.id),
     [design, style] = useState(false),
     [modal, open] = useState<
       "add" | "remove" | "preview" | "share" | "unpublish" | "type" | "publish"
     >(),
     [panel, show] = useState(""),
     [phone, small] = useState(false),
+    [narrow, setNarrow] = useState(false),
     [busy, wait] = useState(false);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -228,6 +233,24 @@ function Editor({ initial }: { initial: FormDoc }) {
   );
   const q = questions.find((item) => item.id === active),
     index = q ? questions.indexOf(q) : -1;
+  const screen = active === "welcome" || active === "thanks" ? active : null;
+  function selectScreen(name: "welcome" | "thanks") {
+    if (name === "welcome" && !settings.welcome.enabled) {
+      edit({
+        settings: {
+          ...settings,
+          welcome: { ...settings.welcome, enabled: true },
+        },
+      });
+    }
+    pick(name);
+    style(true);
+    show("");
+  }
+  function updateSettings(next: Preferences) {
+    if (screen === "welcome" && !next.welcome.enabled) pick(questions[0]?.id);
+    edit({ settings: next });
+  }
   const preview = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (
@@ -248,7 +271,7 @@ function Editor({ initial }: { initial: FormDoc }) {
       title.current.style.height = "auto";
       title.current.style.height = title.current.scrollHeight + "px";
     }
-  }, [q?.title, active]);
+  }, [q?.title, active, narrow, settings.theme.font]);
   useEffect(() => {
     document
       .querySelector(".qItem.selected")
@@ -268,7 +291,7 @@ function Editor({ initial }: { initial: FormDoc }) {
       return;
     }
     const next = questions.slice();
-    next.splice(index + 1, 0, item);
+    next.splice(screen === "thanks" ? questions.length : index + 1, 0, item);
     edit({ questions: next });
     pick(item.id);
     close();
@@ -304,7 +327,7 @@ function Editor({ initial }: { initial: FormDoc }) {
   const current = doc.revision === doc.live_revision && status === "Saved";
   return (
     <div className={"editor panel-" + panel}>
-      <header className="editTop">
+      <header className="editTop" inert={modal === "preview" || busy}>
         <div className="row flex-1 min-w-0">
           <button
             className="icon"
@@ -388,7 +411,7 @@ function Editor({ initial }: { initial: FormDoc }) {
           {error} <button onClick={() => flush()}>Retry</button>
         </div>
       )}
-      <div className="mobileTools">
+      <div className="mobileTools" inert={modal === "preview" || busy}>
         <button onClick={() => show("left")}>
           <List />
           Questions
@@ -399,7 +422,7 @@ function Editor({ initial }: { initial: FormDoc }) {
           Settings
         </button>
       </div>
-      <div className="studio">
+      <div className="studio" inert={modal === "preview" || busy}>
         {panel && <div className="veil" onClick={() => show("")} />}
         <aside className="outlinePanel">
           <div className="row between">
@@ -412,6 +435,15 @@ function Editor({ initial }: { initial: FormDoc }) {
               <Plus />
             </button>
           </div>
+          <button
+            className={
+              "row screenLink " + (screen === "welcome" ? "selected" : "")
+            }
+            onClick={() => selectScreen("welcome")}
+          >
+            {settings.welcome.enabled ? <Play size={16} /> : <Plus size={16} />}
+            {settings.welcome.enabled ? "Welcome screen" : "Add welcome screen"}
+          </button>
           <div className="outlineList">
             <DndContext
               sensors={sensors}
@@ -439,6 +471,7 @@ function Editor({ initial }: { initial: FormDoc }) {
                     active={q === item}
                     choose={() => {
                       pick(item.id);
+                      if (screen) style(false);
                       show("");
                     }}
                   />
@@ -449,10 +482,30 @@ function Editor({ initial }: { initial: FormDoc }) {
           <button className="btn w-full" onClick={() => open("add")}>
             <Plus /> Add question
           </button>
+          <div className="divider" />
+          <h3>Endings</h3>
+          <button
+            className={
+              "row screenLink " + (screen === "thanks" ? "selected" : "")
+            }
+            onClick={() => selectScreen("thanks")}
+          >
+            <Flag size={16} /> Thank-you screen
+          </button>
         </aside>
-        <main className="stage">
+        <main className={"stage" + (narrow ? " narrow" : "")}>
           <div className="paper" style={themeStyle(settings.theme)}>
-            {q ? (
+            {screen ? (
+              <ScreenEditor
+                key={screen}
+                welcome={screen === "welcome"}
+                formTitle={doc.title}
+                screen={settings[screen]}
+                update={(value) =>
+                  updateSettings({ ...settings, [screen]: value })
+                }
+              />
+            ) : q ? (
               <div className="editContent" key={q.id}>
                 <div className="questionTitle">
                   <span>
@@ -479,8 +532,15 @@ function Editor({ initial }: { initial: FormDoc }) {
                   value={q.description}
                   onChange={(e) => change({ description: e.target.value })}
                 />
-                <div className="answerArea" inert>
-                  <Answer q={q} readOnly change={() => {}} />
+                <div className="answerArea" inert={q.type !== "choice"}>
+                  {q.type === "choice" ? (
+                    <ChoiceEditor
+                      options={q.options}
+                      update={(options) => change({ options })}
+                    />
+                  ) : (
+                    <Answer q={q} readOnly change={() => {}} />
+                  )}
                 </div>
                 <div className="mt-6" inert>
                   <Continue
@@ -503,6 +563,26 @@ function Editor({ initial }: { initial: FormDoc }) {
             <span>
               {questions.length} question{questions.length === 1 ? "" : "s"}
             </span>
+            <div className="row deviceSwitch">
+              <button
+                className="icon"
+                title="Desktop"
+                aria-label="Desktop canvas"
+                aria-pressed={!narrow}
+                onClick={() => setNarrow(false)}
+              >
+                <Monitor />
+              </button>
+              <button
+                className="icon"
+                title="Mobile"
+                aria-label="Mobile canvas"
+                aria-pressed={narrow}
+                onClick={() => setNarrow(true)}
+              >
+                <Smartphone />
+              </button>
+            </div>
             <button className="row" onClick={() => open("preview")}>
               <Eye size={15} />
               Try it out
@@ -513,6 +593,7 @@ function Editor({ initial }: { initial: FormDoc }) {
           <div className="tabs">
             <button
               className={!design ? "on" : ""}
+              disabled={!!screen}
               onClick={() => style(false)}
             >
               <Settings2 />
@@ -524,10 +605,7 @@ function Editor({ initial }: { initial: FormDoc }) {
             </button>
           </div>
           {design ? (
-            <Design
-              prefs={settings}
-              update={(settings) => edit({ settings })}
-            />
+            <Design prefs={settings} update={updateSettings} />
           ) : q ? (
             <div className="config">
               <h3>Question type</h3>
@@ -698,6 +776,7 @@ function Editor({ initial }: { initial: FormDoc }) {
           className={"preview " + (phone ? "phone" : "")}
           role="dialog"
           aria-modal="true"
+          aria-label="Form preview"
           onKeyDown={(e) => {
             if (e.key === "Escape") close();
           }}

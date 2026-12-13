@@ -1,6 +1,7 @@
 import os
 
 from dotenv import load_dotenv
+from fastapi import Request
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session
 
@@ -21,14 +22,16 @@ class Base(DeclarativeBase):
     pass
 
 
-def read():
+def read(request: Request):
     with Session(engine) as session:
+        session.info["workspace"] = getattr(request.state, "workspace", None)
         session.execute(text("BEGIN"))
         yield session
 
 
-def write():
+def write(request: Request):
     # Acquire the writer lock before checking revisions and idempotency keys.
     with Session(engine) as session, session.begin():
+        session.info["workspace"] = getattr(request.state, "workspace", None)
         session.execute(text("BEGIN IMMEDIATE"))
         yield session

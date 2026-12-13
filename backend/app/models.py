@@ -93,3 +93,19 @@ class Answer(Base):
     value: Mapped[object | None] = col(JSON)
     created_at: Mapped[datetime] = col(default=now)
     __table_args__ = (UniqueConstraint("response_id", "question_id"),)
+
+
+class Workspace(Base):
+    """A browser-specific demo workspace. Only the cookie digest is stored."""
+
+    __tablename__ = "workspaces"
+    id: Mapped[str] = col(primary_key=True)
+    created_at: Mapped[datetime] = col(default=now)
+
+
+class FormOwner(Base):
+    """An unowned form belongs to the original single-creator installation."""
+
+    __tablename__ = "form_owners"
+    form_id: Mapped[str] = col(ForeignKey("forms.id", ondelete="CASCADE"), primary_key=True)
+    workspace_id: Mapped[str] = col(ForeignKey("workspaces.id"), index=True)

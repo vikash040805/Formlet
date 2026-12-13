@@ -226,6 +226,7 @@ export default function Dashboard() {
           title,
           cover: forms.length % 3,
         });
+        close();
         router.push("/builder/" + made.id);
         return;
       }
@@ -691,8 +692,8 @@ export default function Dashboard() {
               Preview a draft anytime. Publish edits to update the public link.
             </p>
             <p>
-              In a form, use Enter to continue and ↑ or ↓ to choose an option.
-              Use Ctrl or ⌘ + Enter after a long answer.
+              In a form, press Enter or → to advance. Use ↑ or ↓ to select an
+              option. Use Ctrl or ⌘ + Enter after a long answer.
             </p>
           </div>
         </Modal>

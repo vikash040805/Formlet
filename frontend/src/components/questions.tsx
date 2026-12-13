@@ -11,7 +11,8 @@ import {
   ToggleLeft,
   ArrowRight,
 } from "lucide-react";
-import { CSSProperties, useState, useRef, useEffect } from "react";
+import Dropdown from "./Dropdown";
+import { CSSProperties, useRef, useEffect } from "react";
 import { z } from "zod";
 import { Kind, Question, Theme, Value } from "@/lib/types";
 
@@ -109,15 +110,16 @@ export function Answer({
   q,
   value,
   change,
+  choose = change,
   readOnly = false,
 }: {
   q: Question;
   value?: Value;
   change: (v: Value) => void;
+  choose?: (v: Value) => void;
   readOnly?: boolean;
 }) {
-  const options = choices(q),
-    [open, set] = useState(false);
+  const options = choices(q);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!readOnly)
@@ -129,7 +131,7 @@ export function Answer({
     ref.current
       ?.querySelector("[aria-pressed=true]")
       ?.scrollIntoView({ block: "nearest" });
-  }, [value, open]);
+  }, [value]);
   const common = {
     value: value ?? "",
     readOnly,
@@ -147,7 +149,7 @@ export function Answer({
             type="button"
             aria-label={v + " stars"}
             aria-pressed={v === value}
-            onClick={() => change(v)}
+            onClick={() => choose(v)}
           >
             <Star
               fill={Number(value) >= Number(v) ? "currentColor" : "transparent"}
@@ -157,36 +159,33 @@ export function Answer({
         ))}
       </div>
     );
+  if (q.type === "dropdown")
+    return (
+      <div ref={ref}>
+        <Dropdown
+          title={q.title}
+          options={q.options}
+          value={String(value ?? "")}
+          choose={choose}
+          readOnly={readOnly}
+        />
+      </div>
+    );
   if (options.length || hasOptions(q.type)) {
-    const dropdown = q.type === "dropdown";
     return (
       <div className="choiceGroup" ref={ref}>
-        {dropdown && (
+        {options.map((v, i) => (
           <button
-            className="choice between row"
-            aria-expanded={open}
-            onClick={() => set(!open)}
+            key={i}
+            className="choice row"
+            aria-pressed={v === value}
+            onClick={() => choose(v)}
           >
-            {value || "Choose an option"}
-            <ChevronDown />
+            <span>{i < 26 ? String.fromCharCode(65 + i) : i + 1}</span>
+            {v || "Option " + (i + 1)}
+            {v === value && <Check className="ml-auto" size={17} />}
           </button>
-        )}
-        {(!dropdown || open) &&
-          options.map((v, i) => (
-            <button
-              key={i}
-              className="choice row"
-              aria-pressed={v === value}
-              onClick={() => {
-                change(v);
-                set(false);
-              }}
-            >
-              <span>{i < 26 ? String.fromCharCode(65 + i) : i + 1}</span>
-              {v || "Option " + (i + 1)}
-              {v === value && <Check className="ml-auto" size={17} />}
-            </button>
-          ))}
+        ))}
       </div>
     );
   }
@@ -202,8 +201,15 @@ export function Answer({
       ) : (
         <input
           className="lineInput"
-          type={q.type === "email" ? "email" : "text"}
-          inputMode={q.type === "number" ? "decimal" : undefined}
+          type="text"
+          autoComplete={q.type === "email" ? "email" : "off"}
+          inputMode={
+            q.type === "number"
+              ? "decimal"
+              : q.type === "email"
+                ? "email"
+                : "text"
+          }
           maxLength={q.type === "email" ? 254 : 500}
           {...common}
           placeholder={

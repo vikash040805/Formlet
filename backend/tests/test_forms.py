@@ -180,3 +180,40 @@ def test_question_operations(client):
     settings["theme"]["font"] = "Mono"
     assert client.patch(path + "/settings?revision=5", json=settings).is_success
     assert client.get(path + "/settings").json() == settings
+
+
+def test_demo_workspace_isolation(client, monkeypatch):
+    from app import access
+
+    monkeypatch.setattr(access, "demo", True)
+    monkeypatch.setattr(access, "seed_data", True)
+    with TestClient(app, base_url="https://testserver") as alice, TestClient(
+        app, base_url="https://testserver"
+    ) as bob:
+        examples = alice.get("/api/forms").json()
+        assert sorted(f["responses"] for f in examples) == [0, 6, 12]
+        assert len(bob.get("/api/forms").json()) == 3
+        f, path, url = make(alice, [dict(type="short", title="Name")])
+        q = f["questions"][0]["id"]
+        assert alice.post(path + "/publish", json={"revision": 1}).is_success
+        assert bob.get(url).is_success
+        submission = send(bob, url, {q: "Ada"})
+        assert submission.status_code == 201
+        detail = "/api/responses/" + submission.json()["id"]
+        assert alice.get(detail).json()["answers"][0]["value"] == "Ada"
+        for route in [path, path + "/responses", path + "/analytics", path + "/export", detail]:
+            assert bob.get(route).status_code == 404
+        assert bob.delete(path + "?revision=1").status_code == 404
+        assert bob.delete("/api/questions/" + q + "?revision=1").status_code == 404
+        assert len(alice.get("/api/forms").json()) == 4
+        assert len(bob.get("/api/forms").json()) == 3
+    assert client.get(path).status_code == 404
+
+
+def test_duplicate_preserves_cover_and_settings(client):
+    data = {"cover": 2, "settings": {"welcome": {"title": "Hello", "enabled": True}}}
+    form = client.post("/api/forms", json=data).json()
+    copy = client.post("/api/forms/" + form["id"] + "/duplicate").json()
+    assert copy["cover"] == 2
+    assert copy["settings"] == form["settings"]
+    assert copy["public_id"] != form["public_id"]

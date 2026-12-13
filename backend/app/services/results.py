@@ -99,6 +99,7 @@ def one(db, id):
     r = db.get(Response, id)
     if not r:
         raise HTTPException(404, "Response not found.")
+    get(db, r.form_id)
     return serialize(r)
 
 

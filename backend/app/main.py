@@ -1,12 +1,12 @@
 import os
-import secrets
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
+from .access import creator, demo, seed_data
 from .database import Base, engine
 from .routers import forms, public, questions, results
 from .seed import seed
@@ -16,25 +16,11 @@ from .seed import seed
 async def lifespan(app):
     fresh = not inspect(engine).has_table("forms")
     Base.metadata.create_all(engine)
-    if fresh and os.getenv("SEED_DATA", "true").lower() == "true":
+    if fresh and seed_data and not demo:
         with Session(engine) as db, db.begin():
             db.execute(text("BEGIN IMMEDIATE"))
             seed(db)
     yield
-
-
-password = os.getenv("ADMIN_PASSWORD", "")
-if (os.getenv("RENDER") or os.getenv("ENVIRONMENT") == "production") and len(
-    password
-) < 16:
-    raise RuntimeError("Set ADMIN_PASSWORD to at least 16 characters.")
-
-
-def creator(authorization: str = Header("")):
-    if password and not secrets.compare_digest(
-        authorization.encode(), ("Bearer " + password).encode()
-    ):
-        raise HTTPException(401, "Enter your workspace password.")
 
 
 app = FastAPI(title="Formlet", lifespan=lifespan)
@@ -53,6 +39,7 @@ async def no_cache(request, call_next):
     return response
 
 
+@app.get("/api/health")
 @app.get("/health")
 def health():
     return {"ok": True}

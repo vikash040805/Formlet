@@ -1,12 +1,21 @@
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from ..models import Form, Question, Response, Settings, now, uid
+from ..models import Form, FormOwner, Question, Response, Settings, now, uid
 from ..schemas import Create, Preferences, QuestionData
 
 
+def workspace_forms(db):
+    scope = db.info.get("workspace")
+    return (
+        select(Form)
+        .outerjoin(FormOwner, FormOwner.form_id == Form.id)
+        .where(FormOwner.workspace_id == scope)
+    )
+
+
 def get(db, id):
-    f = db.get(Form, id)
+    f = db.scalar(workspace_forms(db).where(Form.id == id))
     if not f:
         raise HTTPException(404, "Form not found.")
     return f
@@ -43,10 +52,8 @@ def listing(db):
         .where(Response.form_id == Form.id)
         .scalar_subquery()
     )
-    return [
-        summary(f, n)
-        for f, n in db.execute(select(Form, counts).order_by(Form.updated_at.desc()))
-    ]
+    query = workspace_forms(db).add_columns(counts).order_by(Form.updated_at.desc())
+    return [summary(f, n) for f, n in db.execute(query)]
 
 
 def content(f):
@@ -99,12 +106,16 @@ def create(db, data: Create):
     db.add(f)
     replace_questions(db, f, data.questions)
     db.flush()
+    if workspace := db.info.get("workspace"):
+        db.add(FormOwner(form_id=f.id, workspace_id=workspace))
+        db.flush()
     return f
 
 
 def duplicate(db, f):
     d = content(f)
     d.pop("revision")
+    d["cover"] = f.cover
     d["title"] = d["title"][:113] + " (copy)"
     for q in d["questions"]:
         q["id"] = uid()

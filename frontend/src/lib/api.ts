@@ -3,14 +3,14 @@ export function message(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 export async function request(path: string, method = "GET", data?: unknown) {
-  const password = sessionStorage.getItem("workspaceKey");
+  const password = path.startsWith("/public/")
+    ? null
+    : sessionStorage.getItem("workspaceKey");
   const response = await fetch("/api" + path, {
     method,
     cache: "no-store",
     headers: {
-      ...(password && !path.startsWith("/public/")
-        ? { Authorization: "Bearer " + password }
-        : {}),
+      ...(password ? { Authorization: "Bearer " + password } : {}),
       ...(data ? { "Content-Type": "application/json" } : {}),
     },
     body: data ? JSON.stringify(data) : undefined,

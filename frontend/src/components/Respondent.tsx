@@ -34,24 +34,44 @@ export default function Respondent({
     lock = useRef(false),
     reduce = useReducedMotion(),
     area = useRef<HTMLDivElement>(null);
+  const advance = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(advance.current), []);
   const q = questions[index],
     value = answers[q?.id],
     done = index >= max,
     first = index === start,
     last = index === max - 1;
+  function currentStep() {
+    return (
+      !lock.current &&
+      area.current?.querySelector("[data-step]")?.getAttribute("data-step") ===
+        String(index)
+    );
+  }
   function change(v: Value) {
-    if (lock.current) return;
+    if (!currentStep()) return;
+    clearTimeout(advance.current);
     fail("");
     save({ ...answers, [q.id]: v });
   }
+  function choose(v: Value) {
+    if (!currentStep()) return;
+    change(v);
+    // Give the selected option time to show its checkmark. Never auto-submit.
+    if (!last && !validate(q, v)) {
+      advance.current = setTimeout(() => move(index + 1), 320);
+    }
+  }
   function move(n: number) {
-    if (lock.current) return;
+    if (!currentStep()) return;
+    clearTimeout(advance.current);
     fail("");
     direction(n > index ? 1 : -1);
     go(n);
   }
   async function next() {
-    if (lock.current || done) return;
+    if (!currentStep() || done) return;
+    clearTimeout(advance.current);
     if (q) {
       const warning = validate(q, value);
       if (warning) {
@@ -84,6 +104,7 @@ export default function Respondent({
         answers: data,
         token: token.current,
       });
+      direction(1);
       go(max);
     } catch (e) {
       fail(message(e));
@@ -94,21 +115,57 @@ export default function Respondent({
   }
   useEffect(() => {
     area.current?.scrollTo(0, 0);
+    // Footer navigation must not retain focus after stepping to a choice.
+    if (document.activeElement?.closest(".navBtns")) area.current?.focus();
   }, [index]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (done || busy || e.isComposing || e.altKey) return;
-      // Keep keyboard navigation on the question currently in view during exit animations.
       if (
-        area.current?.firstElementChild?.getAttribute("data-step") !==
-        String(index)
+        done ||
+        busy ||
+        e.isComposing ||
+        e.altKey ||
+        e.defaultPrevented ||
+        !currentStep()
       )
         return;
       if (e.target instanceof HTMLButtonElement && !e.target.closest(".runner"))
         return;
-      const input =
+      const field =
         e.target instanceof HTMLInputElement ||
-        e.target instanceof HTMLTextAreaElement;
+        e.target instanceof HTMLTextAreaElement
+          ? e.target
+          : null;
+      if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.repeat) {
+        // Preserve cursor motion and text selection inside editable fields.
+        const movable =
+          !field || !field.value || field.selectionStart === field.selectionEnd;
+        if (
+          e.key === "ArrowLeft" &&
+          !first &&
+          movable &&
+          (!field?.value || field.selectionStart === 0)
+        ) {
+          e.preventDefault();
+          move(index - 1);
+          return;
+        }
+        if (
+          e.key === "ArrowRight" &&
+          !last &&
+          movable &&
+          (!field?.value || field.selectionEnd === field.value.length)
+        ) {
+          e.preventDefault();
+          next();
+          return;
+        }
+        if (!field && !q && e.key === "ArrowDown") {
+          e.preventDefault();
+          next();
+          return;
+        }
+      }
       if (e.key === "Enter") {
         if (e.target instanceof HTMLTextAreaElement && !e.ctrlKey && !e.metaKey)
           return;
@@ -121,20 +178,10 @@ export default function Respondent({
         e.preventDefault();
         if (!e.repeat) next();
       }
-      if (
-        e.key === "ArrowLeft" &&
-        !first &&
-        (!input ||
-          (e.target as HTMLInputElement).selectionEnd === 0 ||
-          !(e.target as HTMLInputElement).value)
-      ) {
-        e.preventDefault();
-        move(index - 1);
-      }
-      if (!input && q) {
+      if (!field && q && !e.metaKey && !e.ctrlKey) {
         const opts = choices(q);
         if (!opts.length) return;
-        if (["ArrowUp", "ArrowDown", "ArrowRight"].includes(e.key)) {
+        if (["ArrowUp", "ArrowDown"].includes(e.key)) {
           e.preventDefault();
           const i = opts.indexOf(value);
           if (e.target instanceof HTMLButtonElement) e.target.blur();
@@ -153,13 +200,14 @@ export default function Respondent({
           q.type !== "rating"
         ) {
           const val = opts[e.key.toUpperCase().charCodeAt(0) - 65];
-          if (val !== undefined) change(val);
+          if (val !== undefined && !e.repeat) choose(val);
         } else if (
           q.type === "rating" &&
-          /^[1-9]$/.test(e.key) &&
-          +e.key <= q.scale
+          /^\d$/.test(e.key) &&
+          !e.repeat &&
+          (+e.key || 10) <= q.scale
         )
-          change(+e.key);
+          choose(+e.key || 10);
       }
     }
     window.addEventListener("keydown", key);
@@ -171,14 +219,28 @@ export default function Respondent({
     );
   return (
     <div className="runner" style={themeStyle(theme)}>
-      <div className="progress">
+      <div
+        className="progress"
+        role="progressbar"
+        aria-label="Form progress"
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={done ? max : Math.max(0, index)}
+      >
         <motion.div
           animate={{
-            width: (done ? 100 : (Math.max(0, index + 1) / max) * 100) + "%",
+            width: (done ? 100 : (Math.max(0, index) / max) * 100) + "%",
           }}
         />
       </div>
-      <div className="runArea" ref={area}>
+      <div className="runArea" ref={area} tabIndex={-1}>
+        <span className="sr-only" aria-live="polite">
+          {done
+            ? thanks.title
+            : q
+              ? `Question ${index + 1} of ${max}. ${q.title}`
+              : welcome.title}
+        </span>
         <AnimatePresence initial={false} mode="wait" custom={dir}>
           <motion.div
             key={index}
@@ -186,13 +248,16 @@ export default function Respondent({
             className="runContent"
             custom={dir}
             variants={{
-              enter: (d) => ({ opacity: 0, y: reduce ? 0 : d * 34 }),
-              exit: (d) => ({ opacity: 0, y: reduce ? 0 : d * -28 }),
+              enter: (d) => ({ opacity: 0, y: reduce ? 0 : d * 76 }),
+              exit: (d) => ({ opacity: 0, y: reduce ? 0 : d * -56 }),
             }}
             initial="enter"
             animate={{ opacity: 1, y: 0 }}
             exit="exit"
-            transition={{ duration: reduce ? 0 : 0.19 }}
+            transition={{
+              duration: reduce ? 0 : 0.2,
+              ease: [0.22, 0.65, 0.32, 1],
+            }}
           >
             {q ? (
               <>
@@ -209,7 +274,7 @@ export default function Respondent({
                   <p className="description">{q.description}</p>
                 )}
                 <div className="answerArea">
-                  <Answer q={q} value={value} change={change} />
+                  <Answer q={q} value={value} change={change} choose={choose} />
                 </div>
                 {error && (
                   <p role="alert" className="warning">

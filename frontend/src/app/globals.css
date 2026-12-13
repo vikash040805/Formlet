@@ -1680,3 +1680,96 @@ dialog::backdrop,
 .formTitle {
   overflow-wrap: anywhere;
 }
+
+.screenLink {
+  width: 100%;
+  margin: 8px 0 14px;
+  padding: 12px;
+  font-weight: 500;
+  border-radius: 8px;
+  text-align: left;
+}
+.screenLink:hover,
+.screenLink.selected {
+  background: var(--shade);
+}
+.screenLink svg {
+  margin-inline: 2px 7px;
+}
+.stage.narrow .paper {
+  width: min(390px, 100%);
+  margin-inline: auto;
+  padding-inline: min(7%, 28px);
+}
+.deviceSwitch {
+  background: #e8e8e6;
+  border-radius: 8px;
+  padding: 3px;
+  gap: 2px;
+}
+.deviceSwitch button[aria-pressed="true"] {
+  background: white;
+  color: var(--black);
+  box-shadow: 0 1px 3px #0002;
+}
+.endScreen textarea {
+  text-align: center;
+}
+.inlineChoices {
+  display: grid;
+  gap: 9px;
+  width: min(100%, 400px);
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--accent);
+}
+.inlineChoices input {
+  min-width: 0;
+  flex: 1;
+  outline: none;
+}
+.inlineChoices .choice:focus-within {
+  box-shadow: 0 0 0 1px currentColor;
+}
+.inlineChoices .choice button {
+  padding: 4px;
+}
+.addChoice {
+  width: fit-content;
+  padding: 6px 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+@media (max-width: 500px) {
+  .deviceSwitch {
+    display: none;
+  }
+}
+.runArea:focus {
+  outline: none;
+}
+.dropdown > .row {
+  position: relative;
+  color: var(--accent);
+}
+.dropdown .lineInput {
+  padding-right: 36px;
+}
+.dropdown > .row > svg {
+  position: absolute;
+  right: 6px;
+  pointer-events: none;
+}
+.dropdown .choiceGroup {
+  width: 100%;
+  margin-top: 10px;
+  max-height: 30dvh;
+}
+.choice[data-highlight="true"] {
+  box-shadow: 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.choice[aria-pressed="true"] span {
+  color: var(--paper);
+  background: var(--accent);
+  border-color: var(--accent);
+}
